@@ -8,6 +8,7 @@ import { createNotifiers, createNotifierHub } from './notifiers/index.js';
 import { BoundedQueue } from './queue.js';
 import { RuntimeSupervisor } from './runtimeSupervisor.js';
 import { installGracefulShutdown } from './shutdown.js';
+import { startNetworkMonitor } from './http/networkMonitor.js';
 
 /**
  * @param {NodeJS.ProcessEnv} [env]
@@ -41,12 +42,17 @@ export function loadRuntimeOptions(env = process.env) {
  * @param {NodeJS.ProcessEnv} [options.env]
  * @param {typeof fetch} [options.fetchImpl]
  * @param {boolean} [options.installSignals]
+ * @param {boolean} [options.networkMonitorEnabled]
+ * @param {string} [options.networkMonitorRole]
  */
 export function createApp(options = {}) {
   const env = options.env || process.env;
   const config = loadConfig(env);
   setRedactions(secretValues(config));
   const runtime = loadRuntimeOptions(env);
+  const networkMonitor = options.networkMonitorEnabled === false
+    ? null
+    : startNetworkMonitor({ env, role: options.networkMonitorRole || 'app' });
 
   const notifiers = createNotifiers(config, { fetchImpl: options.fetchImpl });
   const hub = createNotifierHub(notifiers, { captionOptions: config.notifier.caption });
@@ -128,6 +134,7 @@ export function createApp(options = {}) {
 
   async function stop() {
     supervisor.markStopping();
+    networkMonitor?.stop();
     stopHeartbeat();
     if (heartbeatPromise) await heartbeatPromise;
     queue.stopAccepting();
@@ -156,6 +163,7 @@ export function createApp(options = {}) {
     start,
     stop,
     tickHeartbeat,
+    networkMonitor,
     unregisterSignals,
   };
 }

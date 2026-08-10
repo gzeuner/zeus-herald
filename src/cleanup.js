@@ -1,6 +1,7 @@
 ﻿import { readdir, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { logger } from './logger.js';
+import { acquireProcessLock } from './processLock.js';
 
 /**
  * @param {string | undefined} value
@@ -35,6 +36,14 @@ function parseCsv(value, fallback) {
   return items.length ? items : fallback;
 }
 
+function isCode(error, code) {
+  return error && typeof error === 'object' && /** @type {{ code?: string }} */ (error).code === code;
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * @param {NodeJS.ProcessEnv} [env]
  */
@@ -48,6 +57,9 @@ export function loadCleanupConfig(env = process.env) {
   return {
     enabled: parseBool(env.CLEANUP_ENABLED, true),
     intervalMs: Math.round(parsePositiveNumber(env.CLEANUP_INTERVAL_MS, 300000)),
+    lockDir: env.CLEANUP_LOCK_DIR || '.lock',
+    retryCount: Math.max(1, Math.round(parsePositiveNumber(env.CLEANUP_RETRY_COUNT, 3))),
+    retryDelayMs: Math.round(parsePositiveNumber(env.CLEANUP_RETRY_DELAY_MS, 100)),
     images: {
       enabled: parseBool(env.CLEANUP_IMAGES_ENABLED, true),
       dirs: [...new Set(imageDirs.map((d) => d.trim()).filter(Boolean))],
@@ -108,6 +120,8 @@ async function cleanupDirs(options) {
   let scanned = 0;
   let deleted = 0;
   let failed = 0;
+  let raced = 0;
+  let deferred = 0;
   const cutoffMs = options.nowMs - options.maxAgeMs;
 
   for (const dir of options.dirs) {
@@ -118,9 +132,28 @@ async function cleanupDirs(options) {
       try {
         const s = await stat(filePath);
         if (s.mtimeMs >= cutoffMs) continue;
-        await unlink(filePath);
-        deleted += 1;
+        let removed = false;
+        for (let attempt = 1; attempt <= options.retryCount; attempt += 1) {
+          try {
+            await unlink(filePath);
+            removed = true;
+            break;
+          } catch (err) {
+            if (isCode(err, 'ENOENT')) {
+              raced += 1;
+              break;
+            }
+            if (!isCode(err, 'EPERM') && !isCode(err, 'EBUSY') && !isCode(err, 'EACCES')) throw err;
+            if (attempt < options.retryCount) await delay(options.retryDelayMs);
+          }
+        }
+        if (removed) deleted += 1;
+        else if (await fileStillExists(filePath)) deferred += 1;
       } catch (err) {
+        if (isCode(err, 'ENOENT')) {
+          raced += 1;
+          continue;
+        }
         failed += 1;
         logger.warn('cleanup_file_failed', {
           path: filePath,
@@ -130,7 +163,16 @@ async function cleanupDirs(options) {
     }
   }
 
-  return { scanned, deleted, failed };
+  return { scanned, deleted, failed, raced, deferred };
+}
+
+async function fileStillExists(filePath) {
+  try {
+    await stat(filePath);
+    return true;
+  } catch (err) {
+    return !isCode(err, 'ENOENT');
+  }
 }
 
 /**
@@ -151,6 +193,8 @@ export async function cleanupOnce(options = {}) {
       maxAgeMs: config.images.maxAgeMs,
       extensions: config.images.extensions,
       nowMs,
+      retryCount: config.retryCount,
+      retryDelayMs: config.retryDelayMs,
     });
   }
 
@@ -160,6 +204,8 @@ export async function cleanupOnce(options = {}) {
       maxAgeMs: config.logs.maxAgeMs,
       extensions: config.logs.extensions,
       nowMs,
+      retryCount: config.retryCount,
+      retryDelayMs: config.retryDelayMs,
     });
   }
 
@@ -180,13 +226,19 @@ export function startCleanup(options = {}) {
   async function run() {
     if (stopped || running || !config.enabled) return;
     running = true;
+    let lock = null;
     try {
+      lock = await acquireProcessLock('cleanup', config.lockDir);
       await cleanupOnce({ config });
     } catch (err) {
-      logger.warn('cleanup_failed', {
-        error: err instanceof Error ? err.message : String(err),
-      });
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.startsWith('process_already_running:cleanup')) {
+        logger.debug('cleanup_skipped_locked', { error: message });
+      } else {
+        logger.warn('cleanup_failed', { error: message });
+      }
     } finally {
+      await lock?.release();
       running = false;
     }
   }

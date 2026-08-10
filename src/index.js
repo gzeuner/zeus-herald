@@ -17,6 +17,7 @@ export { createIngest, loadIngestConfig } from './ingest/index.js';
 export { createMotion, loadMotionConfig } from './motion/index.js';
 export { acquireProcessLock } from './processLock.js';
 export { cleanupOnce, loadCleanupConfig, startCleanup } from './cleanup.js';
+export { loadNetworkMonitorConfig, probeNetworkTarget, startNetworkMonitor } from './http/networkMonitor.js';
 export { findLatestImage, notifyImage, parseNotifyArgs } from './notify-cli.js';
 
 const isMain =
