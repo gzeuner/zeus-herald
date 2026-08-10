@@ -64,6 +64,7 @@ export function createMotion(options = {}) {
       env,
       fetchImpl: options.fetchImpl,
       installSignals: false,
+      networkMonitorEnabled: false,
     });
     await app.start();
     rebuildProcessor();

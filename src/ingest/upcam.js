@@ -1,4 +1,5 @@
 import { createTimeout, readResponseArrayBufferLimited, releaseResponseBody, safeErrorMessage } from '../notifiers/base.js';
+import { fetchWithNetworkLogging } from '../http/networkDiagnostics.js';
 
 /**
  * @param {{ host: string, user: string, password: string, snapshotUrl: string }} cfg
@@ -34,10 +35,11 @@ export async function fetchUpcamSnapshot(options) {
       headers.Authorization = `Basic ${token}`;
     }
 
-    const res = await fetchImpl(url, {
-      method: 'GET',
-      headers,
-      signal: timeout.signal,
+    const res = await fetchWithNetworkLogging({
+      fetchImpl,
+      url,
+      operation: 'upcam.snapshot',
+      init: { method: 'GET', headers, signal: timeout.signal },
     });
 
     if (!res.ok) {

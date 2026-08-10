@@ -7,6 +7,7 @@ import {
   truncateCaption,
 } from './base.js';
 import { createRequestGate } from '../http/requestGate.js';
+import { fetchWithNetworkLogging } from '../http/networkDiagnostics.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -54,10 +55,16 @@ export function createTelegramNotifier(options) {
       form.append('photo', blob, filename);
 
       const url = `${TELEGRAM_API}/bot${botToken}/sendPhoto`;
-      response = await fetchImpl(url, {
+      response = await fetchWithNetworkLogging({
+        fetchImpl,
+        url,
+        operation: 'telegram.sendPhoto',
+        gate: requestGate.metrics(),
+        init: {
         method: 'POST',
         body: form,
         signal: timeout.signal,
+        },
       });
       const res = response;
 
@@ -111,7 +118,13 @@ export function createTelegramNotifier(options) {
     let response = null;
     try {
       const url = `${TELEGRAM_API}/bot${botToken}/getMe`;
-      response = await fetchImpl(url, { method: 'GET', signal: timeout.signal });
+      response = await fetchWithNetworkLogging({
+        fetchImpl,
+        url,
+        operation: 'telegram.getMe',
+        gate: requestGate.metrics(),
+        init: { method: 'GET', signal: timeout.signal },
+      });
       const res = response;
       /** @type {any} */
       let body = null;

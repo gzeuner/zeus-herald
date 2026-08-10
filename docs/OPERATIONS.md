@@ -57,6 +57,39 @@ TECHNICAL_LOGGING=1
 
 Dann wird bei jedem Heartbeat ein `runtime_telemetry`-Eintrag mit RSS/Heap/externem Speicher, Queue, aktiven Handle-Typen, Requests und Prozessressourcen geschrieben. Nach der Analyse wieder auf `0` setzen.
 
+Bei Netzwerk- oder Socket-Verdacht werden fehlgeschlagene HTTP-Aufrufe automatisch als `network_request_failed` bzw. HTTP-Fehler als `network_request_http_failure` geloggt. Das Log enthält nur Operation, Host, Port, Pfad ohne Query, Laufzeit, HTTP-Status und Fehler-/Cause-Codes; Zugangsdaten, Tokens und Bilddaten werden nicht protokolliert. Für vollständige Request-Erfolgs- und Request-Gate-Telemetrie:
+
+```env
+NETWORK_DIAGNOSTICS=1
+```
+
+Für eine zusätzliche echte TCP-Prüfung des Zielhosts/-ports nach einem fehlgeschlagenen HTTP-Aufruf:
+
+```env
+NETWORK_TCP_PROBE=1
+```
+
+Dann erscheint ein `network_tcp_probe`-Eintrag. Bei einer Reolink-Konfiguration mit `REOLINK_HTTP_PORT=80` zeigt dieser explizit, ob TCP-Port 80 erreichbar war, unabhängig davon, ob der HTTP-Aufruf selbst erfolgreich war. Die Prüfung ist bewusst opt-in, damit bei einer externen Störung keine zusätzlichen Verbindungen erzeugt werden.
+
+Für einen periodischen Job-/App-Monitor kann zusätzlich ein TCP-/HTTP-Echo aktiviert werden:
+
+```env
+NETWORK_MONITOR_ENABLED=1
+NETWORK_MONITOR_INTERVAL_MS=60000
+NETWORK_MONITOR_TIMEOUT_MS=3000
+NETWORK_MONITOR_SLOW_MS=1000
+NETWORK_MONITOR_SLOW_CONSECUTIVE=3
+NETWORK_MONITOR_HTTP=1
+```
+
+Ohne `NETWORK_MONITOR_TARGETS` werden relevante Ziele aus der Konfiguration abgeleitet: Reolink, UpCam, Telegram API und ntfy. Explizite Ziele können so vorgegeben werden:
+
+```env
+NETWORK_MONITOR_TARGETS=reolink=http://192.0.2.10:80,telegram=https://api.telegram.org/
+```
+
+Pro Turnus wird zunächst der TCP-Connect gemessen und optional anschließend ein HTTP-HEAD als Antworttest ausgeführt. Die strukturierten `network_monitor_result`-Einträge enthalten `tcpMs`, `httpMs`, `latencyMs`, `previousLatencyMs`, `deltaMs`, `trend` und `slowStreak`. Bei Fehlern oder anhaltender Verlangsamung erscheinen `network_monitor_failure` bzw. `network_monitor_slow`. Der Monitor läuft in den Dauerprozessen, ist standardmäßig aus und wird beim Shutdown beendet.
+
 Ingest kann `.json`-Sidecars neben empfangenen Bildern schreiben. Bei Reolink enthalten diese optional den Kamera-Motion-State. Motion liest diese Sidecars und schreibt nach der Verarbeitung `.decision.json`-Sidecars neben verschobenen Bildern. Diese Dateien helfen beim Tuning und werden mit dem Bild-Cleanup entfernt, wenn `.json` in `CLEANUP_IMAGE_EXTENSIONS` enthalten ist.
 
 ## Bildordner

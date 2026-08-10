@@ -1,4 +1,5 @@
 import { createTimeout, readResponseArrayBufferLimited, releaseResponseBody, safeErrorMessage } from '../notifiers/base.js';
+import { fetchWithNetworkLogging } from '../http/networkDiagnostics.js';
 
 /**
  * @param {string} template
@@ -157,10 +158,11 @@ export async function fetchReolinkMotionState(options) {
       headers.Authorization = `Basic ${token}`;
     }
 
-    const res = await fetchImpl(url, {
-      method: 'GET',
-      headers,
-      signal: timeout.signal,
+    const res = await fetchWithNetworkLogging({
+      fetchImpl,
+      url,
+      operation: 'reolink.motionState',
+      init: { method: 'GET', headers, signal: timeout.signal },
     });
 
     if (!res.ok) {
@@ -197,10 +199,11 @@ export async function fetchReolinkSnapshot(options) {
       headers.Authorization = `Basic ${token}`;
     }
 
-    const res = await fetchImpl(url, {
-      method: 'GET',
-      headers,
-      signal: timeout.signal,
+    const res = await fetchWithNetworkLogging({
+      fetchImpl,
+      url,
+      operation: 'reolink.snapshot',
+      init: { method: 'GET', headers, signal: timeout.signal },
     });
 
     if (!res.ok) {

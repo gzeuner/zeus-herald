@@ -108,9 +108,10 @@ export function createIngest(options = {}) {
       if (config.mode === 'direct_notify') {
         if (!app) {
           app = createApp({
-            env,
-            fetchImpl,
-            installSignals: options.installSignals === true,
+              env,
+              fetchImpl,
+              installSignals: options.installSignals === true,
+              networkMonitorEnabled: false,
           });
           await app.start();
         }

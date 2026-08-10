@@ -7,6 +7,7 @@ import {
   truncateCaption,
 } from './base.js';
 import { createRequestGate } from '../http/requestGate.js';
+import { fetchWithNetworkLogging } from '../http/networkDiagnostics.js';
 
 /**
  * @param {object} options
@@ -66,11 +67,17 @@ export function createNtfyNotifier(options) {
         Message: caption || 'Event',
       });
 
-      const res = await fetchImpl(url, {
-        method: 'PUT',
-        headers,
-        body: buffer,
-        signal: timeout.signal,
+      const res = await fetchWithNetworkLogging({
+        fetchImpl,
+        url,
+        operation: 'ntfy.publish',
+        gate: requestGate.metrics(),
+        init: {
+          method: 'PUT',
+          headers,
+          body: buffer,
+          signal: timeout.signal,
+        },
       });
 
       const durationMs = Date.now() - started;
@@ -114,10 +121,16 @@ export function createNtfyNotifier(options) {
       const timeout = createTimeout(Math.min(timeoutMs, 10000));
       try {
       // HEAD may be unsupported; GET with short timeout is acceptable for health.
-      const res = await fetchImpl(url, {
-        method: 'GET',
-        headers: withAuth({}),
-        signal: timeout.signal,
+      const res = await fetchWithNetworkLogging({
+        fetchImpl,
+        url,
+        operation: 'ntfy.health',
+        gate: requestGate.metrics(),
+        init: {
+          method: 'GET',
+          headers: withAuth({}),
+          signal: timeout.signal,
+        },
       });
       await releaseResponseBody(res);
       // 2xx/4xx means host is reachable; 401/403 still "up" but auth issue.
