@@ -138,6 +138,16 @@ npm run deploy:zip
 
 Details zu Health-Datei, Decision-Sidecars, Prozess-Locks, Cleanup, ZIP-Deployment, NSSM und Updates stehen in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
+## Bewegungsvorschau
+
+Zwei lokale JPEGs lassen sich mit der Bewegungskonfiguration vergleichen:
+
+```bash
+node --env-file=.env src/motion-preview-cli.js referenz.jpg aktuell.jpg --output vorschau.html
+```
+
+Die lokal erzeugte HTML-Datei enthält Bilddaten. Die interaktive Ansicht zeigt den Pixelvergleich und simuliert keine Helligkeitsprüfung, Zonen, Bestätigung, Kamera-Signale oder Cooldown. Mit `node --env-file=.env src/motion-preview-cli.js --camera` lassen sich zwei Reolink-Bilder im Arbeitsspeicher vergleichen, ohne sie zu speichern oder Nachrichten zu senden. Weitere Hinweise stehen in [docs/MOTION-PREVIEW.md](docs/MOTION-PREVIEW.md).
+
 ## Sicherheit
 
 - `.env` niemals committen oder veroeffentlichen.

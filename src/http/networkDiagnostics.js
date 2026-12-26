@@ -2,6 +2,8 @@ import net from 'node:net';
 import { logger } from '../logger.js';
 
 let requestSequence = 0;
+const tcpProbeLastAt = new Map();
+const tcpProbeInFlight = new Map();
 
 function enabled(value) {
   return ['1', 'true', 'yes', 'on'].includes(String(value ?? '').trim().toLowerCase());
@@ -47,7 +49,9 @@ function errorDetails(error) {
   };
 }
 
-export async function fetchWithNetworkLogging({ fetchImpl, url, init = {}, operation, gate }) {
+export async function fetchWithNetworkLogging({ fetchImpl, url, init = {}, operation, gate, silent = false }) {
+  // Private preview requests must not log targets or trigger diagnostic probes.
+  if (silent) return fetchImpl(url, init);
   const requestId = `${operation || 'request'}-${++requestSequence}`;
   const started = Date.now();
   const target = safeNetworkTarget(url);
@@ -93,15 +97,36 @@ export async function fetchWithNetworkLogging({ fetchImpl, url, init = {}, opera
 }
 
 export function probeTcpEndpoint(rawUrl, options = {}) {
-  return new Promise((resolve) => {
-    let url;
-    try {
-      url = new URL(rawUrl);
-    } catch {
-      logger.warn('network_tcp_probe_invalid_target', { requestId: options.requestId, operation: options.operation });
-      resolve({ ok: false, error: 'invalid_url' });
-      return;
-    }
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    logger.warn('network_tcp_probe_invalid_target', { requestId: options.requestId, operation: options.operation });
+    return Promise.resolve({ ok: false, error: 'invalid_url' });
+  }
+
+  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+  const key = `${url.hostname}:${port}`;
+  const configuredCooldown = Number(options.cooldownMs ?? process.env.NETWORK_TCP_PROBE_COOLDOWN_MS ?? 30000);
+  const cooldownMs = Number.isFinite(configuredCooldown) ? Math.max(0, configuredCooldown) : 30000;
+  const now = Date.now();
+  const lastAt = tcpProbeLastAt.get(key) || 0;
+  if (now - lastAt < cooldownMs) {
+    logger.debug('network_tcp_probe_skipped', {
+      requestId: options.requestId,
+      operation: options.operation,
+      hostname: url.hostname,
+      port,
+      reason: 'cooldown',
+      retryInMs: cooldownMs - (now - lastAt),
+    });
+    return Promise.resolve({ ok: false, skipped: true, reason: 'cooldown' });
+  }
+
+  const existing = tcpProbeInFlight.get(key);
+  if (existing) return existing;
+
+  const probe = new Promise((resolve) => {
     const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
     const started = Date.now();
     const socket = net.createConnection({ host: url.hostname, port });
@@ -128,4 +153,7 @@ export function probeTcpEndpoint(rawUrl, options = {}) {
     socket.once('connect', () => finish({ ok: true }));
     socket.once('error', (error) => finish({ ok: false, error }));
   });
+  tcpProbeLastAt.set(key, now);
+  tcpProbeInFlight.set(key, probe);
+  return probe.finally(() => tcpProbeInFlight.delete(key));
 }

@@ -78,6 +78,7 @@ export function loadNetworkMonitorConfig(env = process.env) {
     timeoutMs: parsePositiveInt(env.NETWORK_MONITOR_TIMEOUT_MS, 3000),
     slowMs: parsePositiveInt(env.NETWORK_MONITOR_SLOW_MS, 1000),
     slowConsecutive: parsePositiveInt(env.NETWORK_MONITOR_SLOW_CONSECUTIVE, 3),
+    tcpEnabled: parseBool(env.NETWORK_MONITOR_TCP, false),
     httpEnabled: parseBool(env.NETWORK_MONITOR_HTTP, true),
     targets,
   };
@@ -122,7 +123,7 @@ async function httpEcho(target, timeoutMs) {
       signal: controller.signal,
       headers: { 'cache-control': 'no-store' },
     });
-    response.body?.cancel?.();
+    if (response.body?.cancel) await response.body.cancel();
     return {
       httpOk: response.status < 500,
       httpStatus: response.status,
@@ -136,15 +137,17 @@ async function httpEcho(target, timeoutMs) {
 }
 
 export async function probeNetworkTarget(target, config) {
-  const tcp = await tcpEcho(target, config.timeoutMs);
+  const tcp = config.tcpEnabled === true
+    ? await tcpEcho(target, config.timeoutMs)
+    : { ok: true };
   const http = config.httpEnabled && tcp.ok ? await httpEcho(target, config.timeoutMs) : {};
   return {
     name: target.name,
     hostname: target.hostname,
     port: target.port,
     protocol: target.protocol,
-    ok: tcp.ok && (http.httpOk !== false),
-    tcpMs: tcp.tcpMs,
+    ok: (config.tcpEnabled === true || config.httpEnabled === true) && tcp.ok && (http.httpOk !== false),
+    ...(tcp.tcpMs === undefined ? {} : { tcpMs: tcp.tcpMs }),
     ...(!tcp.ok ? errorFields(tcp.error) : {}),
     ...http,
   };

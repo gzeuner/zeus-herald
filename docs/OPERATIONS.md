@@ -67,9 +67,10 @@ Für eine zusätzliche echte TCP-Prüfung des Zielhosts/-ports nach einem fehlge
 
 ```env
 NETWORK_TCP_PROBE=1
+NETWORK_TCP_PROBE_COOLDOWN_MS=30000
 ```
 
-Dann erscheint ein `network_tcp_probe`-Eintrag. Bei einer Reolink-Konfiguration mit `REOLINK_HTTP_PORT=80` zeigt dieser explizit, ob TCP-Port 80 erreichbar war, unabhängig davon, ob der HTTP-Aufruf selbst erfolgreich war. Die Prüfung ist bewusst opt-in, damit bei einer externen Störung keine zusätzlichen Verbindungen erzeugt werden.
+Dann erscheint ein `network_tcp_probe`-Eintrag. Pro Ziel wird standardmäßig höchstens alle 30 Sekunden eine solche Prüfung gestartet; weitere Fehler werden mit `network_tcp_probe_skipped` gedrosselt. Bei einer Reolink-Konfiguration mit `REOLINK_HTTP_PORT=80` zeigt der Eintrag explizit, ob TCP-Port 80 erreichbar war, unabhängig davon, ob der HTTP-Aufruf selbst erfolgreich war. Die Prüfung ist bewusst opt-in, damit bei einer externen Störung keine zusätzlichen Verbindungen erzeugt werden.
 
 Für einen periodischen Job-/App-Monitor kann zusätzlich ein TCP-/HTTP-Echo aktiviert werden:
 
@@ -79,6 +80,7 @@ NETWORK_MONITOR_INTERVAL_MS=60000
 NETWORK_MONITOR_TIMEOUT_MS=3000
 NETWORK_MONITOR_SLOW_MS=1000
 NETWORK_MONITOR_SLOW_CONSECUTIVE=3
+NETWORK_MONITOR_TCP=0
 NETWORK_MONITOR_HTTP=1
 ```
 
@@ -88,7 +90,7 @@ Ohne `NETWORK_MONITOR_TARGETS` werden relevante Ziele aus der Konfiguration abge
 NETWORK_MONITOR_TARGETS=reolink=http://192.0.2.10:80,telegram=https://api.telegram.org/
 ```
 
-Pro Turnus wird zunächst der TCP-Connect gemessen und optional anschließend ein HTTP-HEAD als Antworttest ausgeführt. Die strukturierten `network_monitor_result`-Einträge enthalten `tcpMs`, `httpMs`, `latencyMs`, `previousLatencyMs`, `deltaMs`, `trend` und `slowStreak`. Bei Fehlern oder anhaltender Verlangsamung erscheinen `network_monitor_failure` bzw. `network_monitor_slow`. Der Monitor läuft in den Dauerprozessen, ist standardmäßig aus und wird beim Shutdown beendet.
+Standardmäßig wird nur ein HTTP-HEAD über den normalen Client-Pool ausgeführt. Ein zusätzlicher roher TCP-Connect muss mit `NETWORK_MONITOR_TCP=1` explizit aktiviert werden, weil jeder zusätzliche Connect lokale Socket-Ressourcen verbraucht. Die strukturierten `network_monitor_result`-Einträge enthalten je nach Aktivierung `tcpMs`, außerdem `httpMs`, `latencyMs`, `previousLatencyMs`, `deltaMs`, `trend` und `slowStreak`. Bei Fehlern oder anhaltender Verlangsamung erscheinen `network_monitor_failure` bzw. `network_monitor_slow`. Der Monitor läuft in den Dauerprozessen, ist standardmäßig aus und wird beim Shutdown beendet.
 
 Ingest kann `.json`-Sidecars neben empfangenen Bildern schreiben. Bei Reolink enthalten diese optional den Kamera-Motion-State. Motion liest diese Sidecars und schreibt nach der Verarbeitung `.decision.json`-Sidecars neben verschobenen Bildern. Diese Dateien helfen beim Tuning und werden mit dem Bild-Cleanup entfernt, wenn `.json` in `CLEANUP_IMAGE_EXTENSIONS` enthalten ist.
 
