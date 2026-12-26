@@ -13,6 +13,7 @@ test('network monitor is disabled by default and parses explicit targets', () =>
     NETWORK_MONITOR_HTTP: '0',
   });
   assert.equal(cfg.enabled, true);
+  assert.equal(cfg.tcpEnabled, false);
   assert.equal(cfg.targets.length, 2);
   assert.deepEqual(cfg.targets[0], {
     name: 'camera',
@@ -40,6 +41,7 @@ test('network monitor measures TCP and HTTP response timing', async () => {
       protocol: 'http',
     }, {
       timeoutMs: 1000,
+      tcpEnabled: true,
       httpEnabled: true,
     });
     assert.equal(result.ok, true);
@@ -49,4 +51,10 @@ test('network monitor measures TCP and HTTP response timing', async () => {
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+
+test('disabled TCP and HTTP checks do not report a healthy endpoint', async () => {
+  const result = await probeNetworkTarget({ name: 'test', hostname: '127.0.0.1', port: 1, protocol: 'http', url: 'http://127.0.0.1:1/' }, { tcpEnabled: false, httpEnabled: false, timeoutMs: 100 });
+  assert.equal(result.ok, false);
 });

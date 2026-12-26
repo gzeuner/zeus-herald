@@ -68,6 +68,16 @@ Camera
 - Configurable runtime cleanup.
 - ZIP package for deployment to a target machine.
 
+## Motion preview
+
+Compare two local JPEGs with the configured crop, resize and ROI:
+
+```bash
+node --env-file=.env src/motion-preview-cli.js reference.jpg current.jpg --output preview.html
+```
+
+The HTML contains image data and should be kept private. It visualizes pixel differences; brightness, zones, confirmation, camera signals and cooldown are not simulated. A Reolink camera can be checked in memory with `node --env-file=.env src/motion-preview-cli.js --camera`. This does not save images or send notifications. See [the motion preview guide](docs/MOTION-PREVIEW.md).
+
 ## Requirements
 
 - Node.js 20 or newer.
